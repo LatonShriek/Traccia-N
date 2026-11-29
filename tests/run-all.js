@@ -53,7 +53,8 @@ const FILES = [
   'setup-sections.test.js',
   'intruso-errori.test.js',
   'griglie-nrichieste.test.js',
-  'griglie-consegne.test.js'
+  'griglie-consegne.test.js',
+  'sync.test.js'
 ];
 
 // Suite end-to-end (browser vero via Playwright — più lenta, richiede

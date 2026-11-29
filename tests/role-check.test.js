@@ -36,7 +36,7 @@ async function runCheckRole(cfg, opts) {
   opts = opts || {};
   const { fetchRole } = await importCore('../services/cloud.js');
   const sandbox = {
-    console, fetchRole,
+    console, fetchRole, rememberAccount: () => {},
     sb: opts.noSb ? null : fakeSb(cfg),
     cloudUser: opts.noUser ? null : { id: 'u1', email: 'prova@example.com' },
     patientProfile: 'DA-AZZERARE', isSuperOperatore: 'DA-AZZERARE',

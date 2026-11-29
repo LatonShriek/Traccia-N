@@ -12,7 +12,9 @@ export const KEY = {
   session: 'traccian:sessione:',
   screeningProgress: 'traccian:screeningprogress:',
   cloudUrl: 'traccian:cloud:url',
-  cloudKey: 'traccian:cloud:key'
+  cloudKey: 'traccian:cloud:key',
+  cloudLastUid: 'traccian:cloud:lastuid', // account rimasto connesso: assegna i dati creati senza rete
+  outbox: 'traccian:dainviare:'
 };
 
 // Stringhe semplici (configurazione cloud). getRaw non lancia mai; setRaw può lanciare.

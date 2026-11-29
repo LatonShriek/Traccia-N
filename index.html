@@ -59,6 +59,8 @@ import { sectionMarker, sectionEnd, groupSections, collapseLongHints, joinSummar
 import { intrusoHintAfterOf, intrusoTapNew, intrusoTap, intrusoTrialOutcome, intrusoCellActive, INTRUSO_CREDIT } from './js/exercises/intrusopercettivo.js';
 import { PASSAGGIO_TASKS, PASSAGGIO_LABEL, passaggioBuild, passaggioParse, applyPassaggioToCfg, genOfSavedCfg } from './js/core/passaggio.js';
 import { buildBackup, validateBackup, restoreBackup } from './js/services/backup.js';
+import { createSync } from './js/services/sync.js';
+import { renderSyncBadge } from './js/ui/sync-badge.js';
 import { buildCSV, buildRCIReportHtml } from './js/exercises/export.js';
 import { genNbackTrial as genNbackTrialOf } from './js/exercises/nback.js';
 import { genGoNoGoTrial as genGoNoGoTrialOf } from './js/exercises/gonogo.js';
@@ -73,7 +75,7 @@ import { RUNNINGSPAN_LEVELS, RUNNINGSPAN_ADAPT_BLOCK, genRunningSpanTrial as gen
 import { SCREENING_TRIALS, SCREENING_FLAG_THRESHOLD, SCREENING_PROBES, CEILING_PROBES, probeFailed, suggestionFor, ATTENZIONE_ORDER, attenzioneSuggestRule, memoriaSuggestRule, esplorazioneSuggestRule, flessibilitaSuggestRule, SCREENING_DOMAINS, SCREENING_DOMAIN_ORDER } from './js/core/screening.js';
 import { DUAL_LEVEL_MAX, STRUCTURAL_BANDS, TASK_SWITCHING_BIVALENTE_MIN_LEVEL, STOPSIGNAL_INTERFERENZA_MIN_LEVEL, structuralBandBounds, adaptLevelKey as adaptLevelKeyOf, currentLevelMax as currentLevelMaxOf, sessionLevelBounds as sessionLevelBoundsOf } from './js/core/bands.js';
 import { KEY, getRaw, setRaw, readJSON, writeJSON, removeKey, listByPrefix, getLocalPatient, readAllLocalPatients, setLocalPatient, removeLocalPatient, updateLocalPatient, saveSessionLocal, listSessionsLocal, rewriteSessionsLocal } from './js/services/local-store.js';
-import { recToRow, rowToRec, fetchRole, upsertSessionRow, fetchSessionRows, fetchMyPatients, fetchPatientFresh, fetchOperators, countPatientsOfOperator, fetchAccessRows, insertAccessEvent, insertAuditAction, fetchUsageRows, minutesOf } from './js/services/cloud.js';
+import { recToRow, rowToRec, fetchRole, fetchSessionRows, fetchMyPatients, fetchPatientFresh, fetchOperators, countPatientsOfOperator, fetchAccessRows, insertAccessEvent, insertAuditAction, fetchUsageRows, minutesOf } from './js/services/cloud.js';
 import { PROFILI, patchOf as patchOfProfilo } from './js/core/profili.js';
 import { trialGenFromFine, lvOfGen, timeFStartOf, timeFLabel } from './js/core/assi.js';
 import { ADAPT_BLOCK, adaptStep, countedOutcome, countedByBucket, creditByBucket, trialLevelFromFine, fineStartOf, nFineStartOf, categFineStartOf, dualFineStartOf, neglectFineStartOf, tapatFineStartOf, windowOf, windowKeep, adaptStepFine, fineLabel } from './js/core/adapt.js';
@@ -290,7 +292,7 @@ import { TITRATION_EXERCISES, TITRATION_MODE_EXTRA, hasTitrationMode, DEFAULT_TA
         localPatientsCloudCache = [];
         sb.from('pazienti_locali').select('*').eq('operatore_id', cloudUser.id).then(({data,error})=>{
           if(!error && data){
-            localPatientsCloudCache = data.map(r=>({id:r.id, nome:r.nome, createdAt:r.creato_il?Date.parse(r.creato_il):Date.now(), lastConfig:r.ultima_config||null, screeningFlags:r.screening_flags||null, programma:r.programma_assegnato||null, screeningRisultati:r.screening_risultati||null, attivo: r.attivo!==false, remotePazienteId: r.remote_paziente_id||null, livelliEsercizi: r.livelli_esercizi||null, obiettivo: r.obiettivo||null}));
+            localPatientsCloudCache = data.filter(r=> !sync.inAttesa('profilo', r.id) && !sync.inAttesa('profilo-elimina', r.id)).map(r=>({id:r.id, nome:r.nome, createdAt:r.creato_il?Date.parse(r.creato_il):Date.now(), lastConfig:r.ultima_config||null, screeningFlags:r.screening_flags||null, programma:r.programma_assegnato||null, screeningRisultati:r.screening_risultati||null, attivo: r.attivo!==false, remotePazienteId: r.remote_paziente_id||null, livelliEsercizi: r.livelli_esercizi||null, obiettivo: r.obiettivo||null}));
             // Porta in locale anche i profili creati/aggiornati altrove
             // (multi-dispositivo). Il cloud è la fonte più fresca quando la
             // sincronizzazione è attiva — sovrascrive SEMPRE la copia locale,
@@ -311,14 +313,34 @@ import { TITRATION_EXERCISES, TITRATION_MODE_EXTRA, hasTitrationMode, DEFAULT_TA
     out.sort((a,b)=> a.nome.localeCompare(b.nome, 'it'));
     return out;
   }
+  // Invio al cloud tramite la coda (js/services/sync.js): se manca la rete la voce
+  // resta sul dispositivo e riparte da sola.
+  const sync = createSync({
+    getSb: ()=> sb,
+    getUid: ()=> cloudUser ? cloudUser.id : null,
+    isOnline: ()=> navigator.onLine !== false,
+    onChange: ()=> updateSyncBadge()
+  });
+  function rememberAccount(uid){ try{ setRaw(KEY.cloudLastUid, uid); }catch(e){} sync.flush(); }
+  // Account a cui assegnare un dato nuovo: quello connesso oppure, se la sessione
+  // non è verificabile (es. avvio senza rete), l'ultimo da cui non si è usciti.
+  function ownerUid(){ return cloudUser ? cloudUser.id : getRaw(KEY.cloudLastUid) || null; }
+  function updateSyncBadge(){
+    const busy = ['task','instructions','countdown','manualEntry','motorTask','screeningIntro','demoDone'].includes(view);
+    renderSyncBadge(document, sync.stato(), { hidden: busy, onSend: ()=> sync.flush() });
+  }
+  function startSync(){
+    window.addEventListener('online', ()=> sync.flush());
+    document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) sync.flush(); });
+    setInterval(()=>{ if(sync.stato().mie) sync.flush(); }, 60000);
+    // Chiede al browser di non cancellare i dati locali quando lo spazio scarseggia.
+    try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{}); }catch(e){}
+  }
   async function syncLocalPatientToCloud(p){
-    if(!sb || !cloudUser || patientProfile) return;
-    try{
-      await sb.from('pazienti_locali').upsert({
-        id:p.id, operatore_id:cloudUser.id, nome:p.nome, ultima_config:p.lastConfig||null, screening_flags:p.screeningFlags||null, programma_assegnato:p.programma||null, screening_risultati:p.screeningRisultati||null, attivo: p.attivo!==false, remote_paziente_id: p.remotePazienteId||null, livelli_esercizi: p.livelliEsercizi||null, obiettivo: p.obiettivo||null
-      });
-      localPatientsCloudCache = null; // forza un refresco al prossimo listLocalPatients()
-    }catch(e){ console.error('sync paziente locale fallita', e); }
+    if(!sb || patientProfile) return;
+    if(!sync.enqueue('profilo', p.id, ownerUid())) return;
+    await sync.flush();
+    localPatientsCloudCache = null; // forza un refresco al prossimo listLocalPatients()
   }
   function saveLocalPatient(nome){
     const id = 'lp-'+Date.now()+'-'+Math.random().toString(36).slice(2,7);
@@ -335,9 +357,10 @@ import { TITRATION_EXERCISES, TITRATION_MODE_EXTRA, hasTitrationMode, DEFAULT_TA
     if(p) syncLocalPatientToCloud(p);
   }
   async function deleteLocalPatientCloud(id){
-    if(!sb || !cloudUser || patientProfile) return;
-    try{ await sb.from('pazienti_locali').delete().eq('id', id).eq('operatore_id', cloudUser.id); localPatientsCloudCache = null; }
-    catch(e){ console.error('eliminazione cloud paziente locale fallita', e); }
+    if(!sb || patientProfile) return;
+    if(!sync.enqueue('profilo-elimina', id, ownerUid())) return;
+    await sync.flush();
+    localPatientsCloudCache = null;
   }
   // Scrive nel registro azioni (audit_log) — SEMPRE a scopo di
   // tracciabilità, mai bloccante: se questa scrittura fallisce (es. la
@@ -927,11 +950,13 @@ import { TITRATION_EXERCISES, TITRATION_MODE_EXTRA, hasTitrationMode, DEFAULT_TA
         taskDom = isNeglect ? mountNeglectScreen(root) : isGoalTask ? mountGoalTaskScreen(root) : isMemoria ? mountMemoriaScreen(root) : isRunningSpan ? mountRunningSpanScreen(root) : (isIntruso||isPasat||isSerie||isGriglie||isInversione) ? mountTimedChoiceScreen(root) : mountTaskScreen(root);
       }
       if(isNeglect) updateNeglectScreen(); else if(isGoalTask) updateGoalTaskScreen(); else if(isMemoria) updateMemoriaScreen(); else if(isRunningSpan) updateRunningSpanScreen(); else if(isIntruso) updateIntrusoScreen(); else if(isPasat) updatePasatScreen(); else if(isSerie) updateSerieScreen(); else if(isGriglie) updateGriglieScreen(); else if(isInversione) updateInversioneScreen(); else updateTaskScreen();
+      updateSyncBadge();
       pushHistoryIfNeeded();
       return;
     }
     taskDom = null;
     root.innerHTML=''; SCREENS[view](root);
+    updateSyncBadge();
     pushHistoryIfNeeded();
   }
   function pushHistoryIfNeeded(){
@@ -1171,7 +1196,7 @@ import { TITRATION_EXERCISES, TITRATION_MODE_EXTRA, hasTitrationMode, DEFAULT_TA
     try{ saveSessionLocal(rec); }
     catch(e){ console.error(e); alert('Impossibile salvare: memoria del browser piena o non disponibile.'); }
     historyCache = null;
-    pushSession(rec); // fire-and-forget: la sessione è già al sicuro in locale comunque
+    pushSession(rec); // non si attende: la seduta è in locale e annotata nella coda di invio
   }
   async function loadHistory(){
     const local = listSessionsLocal();
@@ -1181,6 +1206,7 @@ import { TITRATION_EXERCISES, TITRATION_MODE_EXTRA, hasTitrationMode, DEFAULT_TA
       const map = {};
       local.forEach(r=> map[r.id]=r);
       remote.forEach(r=>{
+        if(map[r.id] && sync.inAttesa('sessione', r.id)) return; // la copia locale ha modifiche non ancora inviate
         map[r.id]=r;
         try{ saveSessionLocal(r); }catch(e){}
       });
@@ -1237,6 +1263,24 @@ import { TITRATION_EXERCISES, TITRATION_MODE_EXTRA, hasTitrationMode, DEFAULT_TA
     const a = document.createElement('a'); a.href = url; a.download = 'traccian_sessioni.csv';
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
     URL.revokeObjectURL(url);
+  }
+
+  // Sedute rimaste solo su questo dispositivo (anche precedenti alla coda di invio o
+  // ripristinate da una copia). L'invio richiede conferma: finiscono sull'account connesso.
+  async function sendMissingSessions(){
+    let mancanti;
+    try{ await sync.flush(); mancanti = await sync.sedutaMancanti(); }
+    catch(e){ alert('Controllo non riuscito: '+(e.message||e)); return; }
+    if(!mancanti.length){
+      alert(sync.stato().totale ? 'Ci sono ancora dati in attesa di invio: vedi l\'avviso in basso.' : 'Tutte le sedute di questo dispositivo risultano nel cloud.');
+      return;
+    }
+    if(!confirm(mancanti.length+' sedute sono su questo dispositivo ma non risultano nel cloud per questo account.\n\nInviarle a '+(patientProfile ? 'questo profilo paziente' : cloudUser.email)+'?\nConferma solo se sono state svolte con questo account: su un dispositivo condiviso potrebbero essere di altri.')) return;
+    mancanti.forEach(rec=> sync.enqueue('sessione', rec.id, cloudUser.id));
+    await sync.flush();
+    const st = sync.stato();
+    alert(st.mie ? 'Invio incompleto: restano '+st.mie+' dati in attesa. '+(st.errore||'') : 'Invio completato.');
+    historyCache = null; render();
   }
 
   // Copia di sicurezza dei dati locali (passo 8): il file contiene dati dei pazienti in chiaro.
@@ -1315,6 +1359,7 @@ import { TITRATION_EXERCISES, TITRATION_MODE_EXTRA, hasTitrationMode, DEFAULT_TA
     patientProfile = null; isSuperOperatore = false; operatorInactive = false; operatorNoRole = false;
     if(!sb || !cloudUser) return;
     const r = await fetchRole(sb, cloudUser.id); // query e regole: js/services/cloud.js
+    if(!r.operatorInactive) rememberAccount(cloudUser.id);
     patientProfile = r.patientProfile; isSuperOperatore = r.isSuperOperatore;
     operatorInactive = r.operatorInactive; operatorNoRole = r.operatorNoRole;
   }
@@ -1582,6 +1627,7 @@ import { TITRATION_EXERCISES, TITRATION_MODE_EXTRA, hasTitrationMode, DEFAULT_TA
     stopSessionGuard();
     if(cloudUser) logAccessEvent('logout','successo', patientProfile?'paziente':'operatore', cloudUser.id, cloudUser.email, patientProfile?patientProfile.codice_paziente:null);
     if(sb) try{ await sb.auth.signOut(); }catch(e){}
+    removeKey(KEY.cloudLastUid); // uscita esplicita: i dati nuovi non vanno più a questo account
     cloudUser = null; patientProfile = null; isSuperOperatore = false; historyCache = null;
     cachedRemotePatients = null; localPatientsCloudCache = null; accessLogCache = null;
     view='cloud'; render();
@@ -1622,9 +1668,8 @@ import { TITRATION_EXERCISES, TITRATION_MODE_EXTRA, hasTitrationMode, DEFAULT_TA
     }catch(e){ alert('Errore assegnazione: '+e.message); return false; }
   }
   async function saveRemotePatientConfig(pazienteId, presetCfg){
-    if(!sb || !cloudUser) return;
-    try{ await sb.from('pazienti').update({ultima_config:presetCfg}).eq('id', pazienteId); }
-    catch(e){ console.error('salvataggio ultima configurazione fallito', e); }
+    if(!sb) return;
+    if(sync.enqueue('paziente', pazienteId, ownerUid(), {patch:{ultima_config:presetCfg}})) await sync.flush();
   }
   // A differenza di ultima_config/lastConfig (un solo "ultimo usato",
   // sovrascritto ogni volta), questa mappa ricorda il livello raggiunto
@@ -1641,19 +1686,11 @@ import { TITRATION_EXERCISES, TITRATION_MODE_EXTRA, hasTitrationMode, DEFAULT_TA
         if(!p) return;
         syncLocalPatientToCloud(p);
       }catch(e){}
-    } else if(sb && cloudUser){
-      try{
-        let existing = null;
-        if(patientProfile && patientProfile.id===id) existing = patientProfile.livelli_esercizi;
-        else{
-          const cached = (cachedRemotePatients||[]).find(p=>p.id===id);
-          existing = cached ? cached.livelli_esercizi : (await fetchRemotePatientFresh(id) || {}).livelli_esercizi;
-        }
-        const merged = Object.assign({}, existing||{}, {[taskMode]:snap});
-        await sb.from('pazienti').update({livelli_esercizi:merged}).eq('id', id);
-        if(patientProfile && patientProfile.id===id) patientProfile.livelli_esercizi = merged;
-        cachedRemotePatients = null;
-      }catch(e){ console.error('salvataggio livello esercizio fallito', e); }
+    } else if(sb){
+      // Aggiorna subito le copie in memoria; l'unione con i livelli del server avviene all'invio.
+      const aggiorna = o=>{ if(o) o.livelli_esercizi = Object.assign({}, o.livelli_esercizi, {[taskMode]:snap}); };
+      if(patientProfile && patientProfile.id===id) aggiorna(patientProfile);
+      if(sync.enqueue('paziente', id, ownerUid(), {livelli:{[taskMode]:snap}})){ await sync.flush(); cachedRemotePatients = null; }
     }
   }
   // Configurazione da usare per (ri)aprire un esercizio specifico per un
@@ -1779,10 +1816,15 @@ import { TITRATION_EXERCISES, TITRATION_MODE_EXTRA, hasTitrationMode, DEFAULT_TA
     return [];
   }
   async function pushSession(rec){
-    if(!sb || !cloudUser) return;
-    try{ await upsertSessionRow(sb, recToRow(rec, cloudUser, patientProfile)); }
-    catch(e){ console.error('sync push fallita', e); }
+    if(!sb) return;
+    if(sync.enqueue('sessione', rec.id, ownerUid()) && getSessionLocalOk(rec.id)){ await sync.flush(); return; }
+    // Memoria del dispositivo piena: ultimo tentativo di invio diretto.
+    if(cloudUser){
+      const { error } = await sb.from('sessioni').upsert(recToRow(rec, cloudUser, patientProfile));
+      if(error) alert('Attenzione: la seduta non è stata salvata né sul dispositivo né nel cloud.');
+    }
   }
+  function getSessionLocalOk(id){ return !!readJSON(KEY.session+id); }
   async function pullRemote(){
     if(!sb || !cloudUser) return [];
     try{
@@ -4589,9 +4631,8 @@ import { TITRATION_EXERCISES, TITRATION_MODE_EXTRA, hasTitrationMode, DEFAULT_TA
           patch.programma_assegnato = programmaEsistente.concat(nuoveVoci);
           patch.screening_completato_il = new Date().toISOString();
         }
-        const { error } = await sb.from('pazienti').update(patch).eq('id', cloudUser.id);
-        if(error) throw error;
         Object.assign(patientProfile, patch);
+        if(sync.enqueue('paziente', patientProfile.id, ownerUid(), {patch})) await sync.flush();
       }catch(e){ console.error('salvataggio flag screening fallito', e); }
       return;
     }
@@ -4604,13 +4645,13 @@ import { TITRATION_EXERCISES, TITRATION_MODE_EXTRA, hasTitrationMode, DEFAULT_TA
         if(!p) return;
         syncLocalPatientToCloud(p);
       }catch(e){}
-    } else if(!patientProfile && activeRemotePatientId && sb && cloudUser){
+    } else if(!patientProfile && activeRemotePatientId && sb){
       try{
         const existing = (cachedRemotePatients||[]).find(x=>x.id===activeRemotePatientId);
         const patch = {};
         if(flagged.length) patch.screening_flags = mergeScreeningFlags(existing && existing.screening_flags, flagged);
         if(risultati) patch.screening_risultati = risultati;
-        if(Object.keys(patch).length) await sb.from('pazienti').update(patch).eq('id', activeRemotePatientId).eq('operatore_id', cloudUser.id);
+        if(Object.keys(patch).length && sync.enqueue('paziente', activeRemotePatientId, ownerUid(), {patch})) await sync.flush();
         cachedRemotePatients = null;
       }catch(e){ console.error('salvataggio flag screening fallito', e); }
     }
@@ -7398,6 +7439,7 @@ import { TITRATION_EXERCISES, TITRATION_MODE_EXTRA, hasTitrationMode, DEFAULT_TA
       rowbtns.appendChild(el('button',{class:'ghost', onclick:exportBackupJSON},['Salva copia dei dati (JSON)']));
       rowbtns.appendChild(el('button',{class:'ghost', onclick:importBackupJSON},['Ripristina da copia…']));
     }
+    if(cloudUser) rowbtns.appendChild(el('button',{class:'ghost', onclick:sendMissingSessions},['Controlla sedute non inviate']));
     card.appendChild(rowbtns);
     s.appendChild(card); root.appendChild(s);
 
@@ -7936,6 +7978,7 @@ import { TITRATION_EXERCISES, TITRATION_MODE_EXTRA, hasTitrationMode, DEFAULT_TA
     // senza stato, l'app la ridisegnava e la rimetteva in pila, e non si usciva mai.
     try{ history.replaceState({exitGuard:true, idx:0}, ''); histIdx = 0; histLog[0] = '#guard'; }catch(e){}
   }
+  startSync();
   restoreCloudSession().finally(()=>{ view = decideInitialView(priorHistoryState); render(); });
 })();
 

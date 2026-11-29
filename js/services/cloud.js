@@ -82,7 +82,12 @@ export async function fetchRole(sb, userId){
 }
 
 // ---- sedute ----
-export async function upsertSessionRow(sb, row){ await sb.from('sessioni').upsert(row); }
+export async function upsertSessionRow(sb, row){ const { error } = await sb.from('sessioni').upsert(row); if(error) throw error; }
+
+// ---- profili in presenza: conversione profilo -> riga di 'pazienti_locali' ----
+export function localPatientToRow(p, operatorId){
+  return { id:p.id, operatore_id:operatorId, nome:p.nome, ultima_config:p.lastConfig||null, screening_flags:p.screeningFlags||null, programma_assegnato:p.programma||null, screening_risultati:p.screeningRisultati||null, attivo: p.attivo!==false, remote_paziente_id: p.remotePazienteId||null, livelli_esercizi: p.livelliEsercizi||null, obiettivo: p.obiettivo||null };
+}
 // Lancia in caso di errore; il chiamante decide cosa fare.
 export async function fetchSessionRows(sb, userId){
   const { data, error } = await sb.from('sessioni').select('*')

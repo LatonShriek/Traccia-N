@@ -229,7 +229,7 @@ import { TITRATION_EXERCISES, TITRATION_MODE_EXTRA, hasTitrationMode, DEFAULT_TA
     cfg.adaptStartLevel = pc.adaptStartLevel || 1; cfg.tapatStartLevel = pc.tapatStartLevel || 1;
     cfg.dualStartLevel1 = pc.dualStartLevel1 || 1; cfg.dualStartLevel2 = pc.dualStartLevel2 || 1; cfg.dualFine1 = pc.dualFine1; cfg.dualFine2 = pc.dualFine2; cfg.categLivelloFine = pc.categLivelloFine;
     cfg.neglectStartLevel = pc.neglectStartLevel || 1;
-    cfg.grigliaRisposta = pc.grigliaRisposta||'tocco'; cfg.intrusoLimitS = pc.intrusoLimitS|0; cfg.intrusoHintAfter = intrusoHintAfterOf(pc); cfg.grigliaNRichieste = Math.max(4, Math.min(30, pc.grigliaNRichieste|0 || 10)); cfg.grigliaEspSec = (pc.grigliaEspSec==null) ? 5 : Math.max(0, Math.min(15, pc.grigliaEspSec|0)); cfg.inversionePool = pc.inversionePool||[]; cfg.inversioneNCons = pc.inversioneNCons||'auto'; cfg.inversioneNoAlfa = !!pc.inversioneNoAlfa; cfg.durataMin = pc.durataMin|0; cfg.feedbackProva = pc.feedbackProva!==false; cfg.trials = pc.trials; cfg.isi = pc.isi; cfg.stimDuration = pc.stimDuration;
+    cfg.grigliaRisposta = pc.grigliaRisposta||'tocco'; cfg.intrusoLimitS = pc.intrusoLimitS|0; cfg.intrusoHintAfter = intrusoHintAfterOf(pc); cfg.grigliaNRichieste = Math.max(4, Math.min(30, pc.grigliaNRichieste|0 || 10)); cfg.grigliaEspSec = (pc.grigliaEspSec==null) ? 5 : Math.max(0, Math.min(15, pc.grigliaEspSec|0)); cfg.grigliaRileggi = (pc.grigliaRileggi==null) ? 2 : Math.max(0, Math.min(99, pc.grigliaRileggi|0)); cfg.grigliaAiuto = pc.grigliaAiuto!==false; cfg.inversionePool = pc.inversionePool||[]; cfg.inversioneNCons = pc.inversioneNCons||'auto'; cfg.inversioneNoAlfa = !!pc.inversioneNoAlfa; cfg.durataMin = pc.durataMin|0; cfg.feedbackProva = pc.feedbackProva!==false; cfg.trials = pc.trials; cfg.isi = pc.isi; cfg.stimDuration = pc.stimDuration;
     cfg.targetRate = pc.targetRate; cfg.respMode = pc.respMode; cfg.voice = pc.voice;
     cfg.ssd = pc.ssd || 250; cfg.ssdStep = pc.ssdStep || 50; cfg.stopsignalInterferenza = pc.stopsignalInterferenza || 'no'; cfg.adaptive = !!pc.adaptive;
     cfg.switchMaterial = pc.switchMaterial || 'numeri'; cfg.dualVisual = pc.dualVisual || 'lettere'; cfg.dualVisual2 = pc.dualVisual2 || 'numeri'; cfg.dualPairing = pc.dualPairing || 'vis-aud'; cfg.antMode = pc.antMode || 'classico';
@@ -2005,7 +2005,9 @@ import { TITRATION_EXERCISES, TITRATION_MODE_EXTRA, hasTitrationMode, DEFAULT_TA
         card.appendChild(el('p',{class:'hint'},['È la modalità di partenza: durante la seduta si può cambiare con «Passa al tocco» (più semplice) o «Passa al numero». Nello storico resta quante consegne sono state svolte in ciascun modo.']));
         grid.appendChild(field('Numero di consegne per griglia (4–30, di norma 10)', stepper(cfg.grigliaNRichieste||10,4,30,v=>{ cfg.grigliaNRichieste=v; render(); },1)));
         grid.appendChild(field('Consegna visibile per (secondi; 0 = sempre visibile)', stepper(cfg.grigliaEspSec==null?5:cfg.grigliaEspSec,0,15,v=>{ cfg.grigliaEspSec=v; render(); },1)));
-        card.appendChild(el('p',{class:"hint"},['Dopo questo tempo la consegna si nasconde; il paziente può rivederla toccando l\'icona 👁, fino a 2 volte per consegna (per lo stesso numero di secondi). Le rivisioni sono registrate.']));
+        grid.appendChild(field('Riletture della consegna (0–99)', stepper(cfg.grigliaRileggi==null?2:cfg.grigliaRileggi,0,99,v=>{ cfg.grigliaRileggi=v; render(); },1)));
+        card.appendChild(el('p',{class:"hint"},['Dopo il tempo indicato la consegna si nasconde; il paziente può rivederla toccando l\'icona 👁, per lo stesso numero di secondi, tante volte quante impostate qui per ogni consegna (0 = mai). Le riletture sono registrate e compaiono nel riepilogo.']));
+        grid.appendChild(field('Dopo un conteggio sbagliato', segButtons(['si','no'], cfg.grigliaAiuto===false?'no':'si', v=>{ cfg.grigliaAiuto=(v==='si'); render(); }, {si:'Può passare al tocco', no:'Solo riprovare a contare'})));
         const lv = grigliaPlanAt(cfg.adaptStartLevel);
         card.appendChild(el('p',{class:'hint'},['A questo livello (= livello '+lv.gen+' del generatore di schede, stesso materiale): simboli «'+lv.categoryLabel+'», griglia '+lv.rows+'×'+lv.cols+'. Ogni griglia ha '+(cfg.grigliaNRichieste||10)+' consegne di difficoltà crescente (colore, sfondo, bordo, posizione, adiacenza, negazione…); il paziente digita il numero (o due, o «quale e di quanti»: la schermata lo dice). Il numero di consegne della seduta è «Prove».']));
       }
@@ -5286,6 +5288,21 @@ import { TITRATION_EXERCISES, TITRATION_MODE_EXTRA, hasTitrationMode, DEFAULT_TA
   // esercizi a scelta, quindi storico, RT, EZ-diffusion e affaticamento escono dal ramo
   // family==='choice' di buildSessionRecord senza codice in più.
   function timedClearTimer(){ if(session.timer){ clearTimeout(session.timer); session.timer=null; } }
+  // Schermo intero (tablet): entra e esce; dove il browser non lo consente (es. iPhone) il pulsante lo dice e si può usare «Aggiungi a Home»
+  function fullscreenBtn(){
+    const b = el('button',{title:'Schermo intero',onclick:()=>{
+      const d = document, de = d.documentElement;
+      const inFs = d.fullscreenElement || d.webkitFullscreenElement;
+      const req = de.requestFullscreen || de.webkitRequestFullscreen, ex = d.exitFullscreen || d.webkitExitFullscreen;
+      try{
+        if(inFs){ ex.call(d); return; }
+        if(!req) throw new Error('no');
+        const r = req.call(de); if(r && r.catch) r.catch(()=>nonDisp());
+      }catch(e){ nonDisp(); }
+      function nonDisp(){ const t = b.textContent; b.textContent = 'Non disponibile: usa «Aggiungi a Home»'; setTimeout(()=>{ b.textContent = t; }, 3500); }
+    }},['⛶ Schermo intero']);
+    return b;
+  }
   function mountTimedChoiceScreen(root){
     const infoSpan = el('div',{class:'info'},['']);
     const pauseBtn = el('button',{onclick:()=>{
@@ -5294,7 +5311,7 @@ import { TITRATION_EXERCISES, TITRATION_MODE_EXTRA, hasTitrationMode, DEFAULT_TA
     }},['Pausa']);
     root.appendChild(el('div',{class:'topbar'},[
       infoSpan,
-      el('div',{class:'topbar-actions'},[pauseBtn, el('button',{onclick:()=>{ if(confirm('Interrompere la sessione in corso?')){ timedClearTimer(); screeningState=null; goBack(); } }},['Interrompi'])])
+      el('div',{class:'topbar-actions'},[...((cfg.taskMode==='griglie'||cfg.taskMode==='intrusopercettivo') ? [fullscreenBtn()] : []), pauseBtn, el('button',{onclick:()=>{ if(confirm('Interrompere la sessione in corso?')){ timedClearTimer(); screeningState=null; goBack(); } }},['Interrompi'])])
     ]));
     const content = el('div',{style:'padding:10px 12px 52px; max-width:none; margin:0 auto; width:100%; box-sizing:border-box;'},[]);
     root.appendChild(content);
@@ -5413,7 +5430,7 @@ import { TITRATION_EXERCISES, TITRATION_MODE_EXTRA, hasTitrationMode, DEFAULT_TA
   // 'soluzione'. Col riscontro per prova disattivato (o in screening) il conteggio resta a tentativo singolo e muto.
   // L'aiuto a tocco c'è solo se toccando si risponde alla stessa domanda: non per «quante righe», «quale riga» e per il
   // confronto (che chiede anche «di quanti»).
-  function grigliaAiutoPossibile(rule){ return !!rule.touch && rule.input.type!=='compare'; }
+  function grigliaAiutoPossibile(rule){ return cfg.grigliaAiuto!==false && !!rule.touch && rule.input.type!=='compare'; }
   function grigliaNumOk(rule, i){ // casella già giusta (serve nel doppio conteggio)
     return rule.input.type==='double' && session.digits[i]!=='' && Number(session.digits[i])===rule.input.expected[i];
   }
@@ -5549,7 +5566,7 @@ import { TITRATION_EXERCISES, TITRATION_MODE_EXTRA, hasTitrationMode, DEFAULT_TA
   const GR_NUM_W = 22, GR_NUM_H = 24; // spazio per i numeri di riga (a sinistra) e di colonna (sopra)
   function renderGriglieGrid(g, cellPx, opts){
     opts = opts || {};
-    const wrap = el('div',{style:'display:grid; grid-template-columns:'+GR_NUM_W+'px repeat('+g.cols+','+cellPx+'px); gap:4px; justify-content:center; margin:6px auto;'});
+    const wrap = el('div',{class:'gr-grid', style:'display:grid; grid-template-columns:'+GR_NUM_W+'px repeat('+g.cols+','+cellPx+'px); gap:4px; justify-content:center; margin:6px auto;'});
     // numeri sopra le colonne e a sinistra delle righe: sono quelli citati nelle consegne
     const numero = (n, cls) => el('div',{class:cls, 'aria-hidden':'true', style:'display:flex; align-items:center; justify-content:center; font-size:'+Math.max(13, Math.min(20, Math.round(cellPx*0.22)))+'px; font-weight:700; color:#5A6B65; line-height:1;'},[String(n)]);
     wrap.appendChild(el('div',{},[]));
@@ -5596,7 +5613,7 @@ import { TITRATION_EXERCISES, TITRATION_MODE_EXTRA, hasTitrationMode, DEFAULT_TA
   function grigliaInstr(text, px, revealed){
     const sec = cfg.grigliaEspSec==null ? 5 : cfg.grigliaEspSec;
     const box = el('div',{style:'text-align:center; margin:6px 0 2px; min-height:'+Math.round(px*1.6)+'px;'});
-    if(session.instrFor !== session.trialIdx){ session.instrFor = session.trialIdx; session.instrUntil = performance.now()+sec*1000; session.instrLeft = 2; session.instrViews = 1; }
+    if(session.instrFor !== session.trialIdx){ session.instrFor = session.trialIdx; session.instrUntil = performance.now()+sec*1000; session.instrLeft = cfg.grigliaRileggi==null ? 2 : cfg.grigliaRileggi; session.instrViews = 1; }
     clearTimeout(session.instrTimer);
     const remain = session.instrUntil - performance.now();
     if(sec<=0 || revealed || remain>0){
@@ -5614,15 +5631,34 @@ import { TITRATION_EXERCISES, TITRATION_MODE_EXTRA, hasTitrationMode, DEFAULT_TA
     }
     return box;
   }
+  // Tablet in orizzontale: griglia a sinistra, a destra tutto il resto (consegna, risposta, tastierino, pulsanti); così la griglia
+  // usa l'altezza intera e la consegna ha lo spazio che le serve.
+  function grWide(){ return window.innerWidth>=700 && window.innerHeight>=430 && window.innerWidth>window.innerHeight; }
+  function grSide(){ return Math.round(Math.max(270, Math.min(360, window.innerWidth*0.3))); }
   function updateGriglieScreen(){
+    updateGriglieScreenBase();
+    const content = taskDom.content, gridEl = content.querySelector('.gr-grid');
+    if(!grWide() || !gridEl || session.paused) return;
+    const rest = [...content.children].filter(c=>c!==gridEl);
+    const side = el('div',{style:'flex:none; width:'+grSide()+'px; display:flex; flex-direction:column; justify-content:center; gap:6px; min-width:0;'},[]);
+    rest.forEach(c=>{
+      if(c.style && /repeat\(5/.test(c.style.gridTemplateColumns||'')){ c.style.gridTemplateColumns = 'repeat(5,minmax(0,1fr))'; c.style.gap = '6px'; [...c.children].forEach(b=>{ b.style.minHeight='54px'; b.style.padding='0'; }); }
+      side.appendChild(c);
+    });
+    content.innerHTML = '';
+    content.appendChild(el('div',{style:'display:flex; align-items:center; justify-content:center; gap:16px; width:100%;'},[gridEl, side]));
+  }
+  function updateGriglieScreenBase(){
     const {infoSpan, content} = taskDom;
     infoSpan.textContent = 'Consegna '+(session.trialIdx+1)+totTxt()+' · livello '+fineText();
     content.innerHTML = '';
     if(session.paused){ content.appendChild(el('p',{class:'hint', style:'text-align:center; padding:40px 0;'},['In pausa — tocca "Pausa" di nuovo per riprendere.'])); return; }
     const g = session.grid, rule = g.rules[session.ruleIdx], inp = rule.input;
     content.style.maxWidth = 'none';
-    const availW = window.innerWidth - 28 - GR_NUM_W - 4, availH = Math.max(220, window.innerHeight - (grigliaTouch(rule) ? 260 : 380) - GR_NUM_H);
-    const cellPx = Math.floor(Math.max(26, Math.min(availW/g.cols - 4, availH/g.rows - 4, 150)));
+    const wide = grWide();
+    const availW = wide ? window.innerWidth - 28 - GR_NUM_W - 4 - grSide() - 16 : window.innerWidth - 28 - GR_NUM_W - 4;
+    const availH = wide ? Math.max(220, window.innerHeight - 128 - GR_NUM_H) : Math.max(220, window.innerHeight - (grigliaTouch(rule) ? 260 : 380) - GR_NUM_H);
+    const cellPx = Math.floor(Math.max(26, Math.min(availW/g.cols - 4, availH/g.rows - 4, wide ? 190 : 150)));
     if(grigliaTouch(rule)){ // risposta a tocco
       content.appendChild(grigliaInstr(rule.touch.text, 22, !!session.reveal));
       const rv = session.reveal, h = session.help;

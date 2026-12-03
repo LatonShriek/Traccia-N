@@ -57,6 +57,7 @@ export function detailRowsOf(r, forPatient){
     if(r.choice.aTocco!=null){ // Griglie: modo di risposta (si può cambiare durante la seduta)
       add('Consegne a tocco / col numero', r.choice.aTocco+' / '+r.choice.aNumero);
       if(r.choice.cambiModo>0) add('Consegne con cambio di modo prima della risposta', r.choice.cambiModo);
+      if(r.choice.contaTocca>0) add('Tocco dopo il numero: giusto al 1\u00b0 tentativo', r.choice.contaToccaR1+' / '+r.choice.contaTocca);
       if(r.choice.riletture>0) add('Riletture della consegna', r.choice.riletture+' (in '+r.choice.consegneRilette+' consegne)');
       if(r.choice.secondoConteggio>0) add('Corrette al secondo conteggio', r.choice.secondoConteggio);
       if(r.choice.aiutoTocco>0){

@@ -173,6 +173,9 @@ import { EXERCISES } from './registry.js';
         rec.choice.cambiModo = log.filter(x=>x.cambioModo).length;
         // riletture della consegna nascosta (la prima visione non conta)
         rec.choice.riletture = log.reduce((a,x)=> a + Math.max(0, (x.instrViews|0)-1), 0);
+        // «prima conta, poi tocca»: tocco dopo il numero
+        rec.choice.contaTocca = log.filter(x=>x.ct).length;
+        rec.choice.contaToccaR1 = log.filter(x=>x.dopoNumero && x.dopoNumero.esito===1).length;
         rec.choice.consegneRilette = log.filter(x=>(x.instrViews|0)>1).length;
         // dopo un conteggio sbagliato: esito, punteggio e tempo restano del primo conteggio; il recupero è a parte
         rec.choice.secondoConteggio = log.filter(x=>x.secondoConteggio).length;

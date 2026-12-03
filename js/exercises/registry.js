@@ -428,6 +428,7 @@ import { serieRuleFor } from './serie.js';
     pasatMateriale:'somme', // solo per PASAT: 'somme'|'giorni'|'mesi'
     grigliaRisposta:'tocco', // Griglie: 'tocco' (indica gli elementi, con correzione dopo l'OK) | 'numero' (scrive il conteggio); le consegne «quante righe / quale riga» restano a numero
     grigliaRileggi:2, // Griglie: quante volte per consegna si può rileggere la consegna nascosta (0–99)
+    grigliaCambio:true, // Griglie: il pulsante «Passa al tocco / al numero» è disponibile
     grigliaAiuto:true, // Griglie: dopo un conteggio sbagliato il paziente può passare al tocco
     grigliaEspSec:5, // Griglie: la consegna resta visibile questi secondi, poi si nasconde (rivedibile 2 volte); 0 = sempre visibile
     grigliaNRichieste:10, // Griglie: numero di consegne per griglia (10 di norma, 4–30)
@@ -481,7 +482,7 @@ import { serieRuleFor } from './serie.js';
       goaltaskScenario:c.goaltaskScenario, goaltaskLivello:c.goaltaskLivello, memoriaModo:c.memoriaModo, memoriaLivello:c.memoriaLivello, memoriaMateriale:c.memoriaMateriale, memoriaFormaIdx:c.memoriaFormaIdx, pasatMateriale:c.pasatMateriale, serieRegola:c.serieRegola,
       memoriaLociTipo:c.memoriaLociTipo, memoriaLociCustom:c.memoriaLociCustom,
       chunkingMetodi:c.chunkingMetodi, chunkingNota:c.chunkingNota,
-      grigliaRisposta:c.grigliaRisposta, intrusoLimitS:c.intrusoLimitS, intrusoHintAfter:c.intrusoHintAfter, grigliaNRichieste:c.grigliaNRichieste, grigliaEspSec:c.grigliaEspSec, grigliaRileggi:c.grigliaRileggi, grigliaAiuto:c.grigliaAiuto, inversionePool:c.inversionePool, inversioneNCons:c.inversioneNCons, inversioneNoAlfa:!!c.inversioneNoAlfa, durataMin:c.durataMin, feedbackProva:c.feedbackProva, categLivello:c.categLivello, categTipo:c.categTipo, serieRegola:c.serieRegola, categMateriale:c.categMateriale, categStructManual:c.categStructManual, zoneGrandi: !!c.zoneGrandi,
+      grigliaRisposta:c.grigliaRisposta, intrusoLimitS:c.intrusoLimitS, intrusoHintAfter:c.intrusoHintAfter, grigliaNRichieste:c.grigliaNRichieste, grigliaEspSec:c.grigliaEspSec, grigliaRileggi:c.grigliaRileggi, grigliaAiuto:c.grigliaAiuto, grigliaCambio:c.grigliaCambio, inversionePool:c.inversionePool, inversioneNCons:c.inversioneNCons, inversioneNoAlfa:!!c.inversioneNoAlfa, durataMin:c.durataMin, feedbackProva:c.feedbackProva, categLivello:c.categLivello, categTipo:c.categTipo, serieRegola:c.serieRegola, categMateriale:c.categMateriale, categStructManual:c.categStructManual, zoneGrandi: !!c.zoneGrandi,
       categRegime:c.categRegime, switchRegime:c.switchRegime,
       simonCongruenza:c.simonCongruenza, simonMateriale:c.simonMateriale,
       inputDevice: c.inputDevice||'touch', keyLayout: c.keyLayout||'standard'

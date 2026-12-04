@@ -65,7 +65,7 @@ import { genGoNoGoTrial as genGoNoGoTrialOf } from './js/exercises/gonogo.js';
 import { genTapatTrial as genTapatTrialOf, buildTAPAT as buildTAPATOf } from './js/exercises/tapat.js';
 import { buildDualTask as buildDualTaskOf, genDualTaskTrial as genDualTaskTrialOf } from './js/exercises/dualtask.js';
 import { INVERSIONE_SINGLE, INVERSIONE_SINGLE_KEYS, inversionePlanAt, genInversioneItem, scoreInversioneAnswer, maybeAdaptInversione as maybeAdaptInversioneOf } from './js/exercises/inversione.js';
-import { grigliaPlanAt, genGrigliaScreen, scoreGrigliaAnswer, scoreGrigliaSelection, maybeAdaptGriglie as maybeAdaptGrigliaOf, colorHexOf as grigliaColorHex, gridShapeSvgOf } from './js/exercises/griglie.js';
+import { grigliaPlanAt, genGrigliaScreen, scoreGrigliaAnswer, scoreGrigliaSelection, maybeAdaptGriglie as maybeAdaptGrigliaOf, colorHexOf as grigliaColorHex, gridShapeSvgOf, gridBorderSampleHtml } from './js/exercises/griglie.js';
 import { intrusoRotBox, INTRUSO_LEVELS, intrusoPlanAt, bestGridCols as intrusoGridCols, intrusoFramed, INTRUSO_CHAR_WIDTH, INTRUSO_GROUP_CHAR_WIDTH, genIntrusoTrial as genIntrusoTrialOf, scoreIntrusoTrial, maybeAdaptIntruso as maybeAdaptIntrusoOf } from './js/exercises/intrusopercettivo.js';
 import { SERIE_LEVELS, serieIsi, SERIE_MAX_LEVEL, SERIE_BAND_POOLS, SERIE_BAND_OF_LEVEL, serieResetRules, serieRuleForLevel, SERIE_RESPONSE_LABELS, serieRuleFor, genSerieStimuli, serieExpected, scoreSerieTrial, maybeAdaptSerie as maybeAdaptSerieOf } from './js/exercises/serie.js';
 import { PASAT_LEVELS, pasatIsi, PASAT_MATERIALS, pasatAnswers, genPasatSeries, pasatExpected, scorePasatTrial, maybeAdaptPasat as maybeAdaptPasatOf } from './js/exercises/pasat.js';
@@ -5634,7 +5634,9 @@ import { TITRATION_EXERCISES, TITRATION_MODE_EXTRA, hasTitrationMode, DEFAULT_TA
     clearTimeout(session.instrTimer);
     const remain = session.instrUntil - performance.now();
     if(sec<=0 || revealed || remain>0){
-      box.appendChild(el('span',{style:'font-size:'+px+'px; font-weight:700;'},[text]));
+      const span = el('span',{style:'font-size:'+px+'px; font-weight:700;'});
+      span.innerHTML = gridBorderSampleHtml(String(text).replace(/&/g,'&amp;').replace(/</g,'&lt;'));
+      box.appendChild(span);
       if(sec>0 && !revealed && remain>0) session.instrTimer = setTimeout(()=>{ if(session && view==='task' && !session.paused) render(); }, remain+30);
     } else {
       box.appendChild(el('span',{style:'font-size:'+Math.round(px*0.8)+'px; opacity:.55; margin-right:10px;'},['Consegna nascosta']));
